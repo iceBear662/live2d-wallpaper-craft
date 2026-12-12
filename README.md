@@ -1,5 +1,10 @@
 # live2d-wallpaper-craft
 
+[![Agent Skill](https://img.shields.io/badge/Agent_Skill-6D28D9?style=flat-square)](./SKILL.md)
+[![WebGL 1.0](https://img.shields.io/badge/WebGL-1.0-1D4ED8?style=flat-square)](./references/webgl-shader-patterns.md)
+[![MP4 · 60 fps](https://img.shields.io/badge/MP4-60_fps-0F766E?style=flat-square)](./scripts/render_wallpaper.py)
+[![Wallpaper Engine](https://img.shields.io/badge/Wallpaper_Engine-9A3412?style=flat-square)](#核心亮点)
+
 > **把单张静图做成零残影、零扭曲、1080p60 无缝循环 Live2D 动态壁纸的 AI Agent Skill**  
 > **Nano Banana 3 三底板零 PSD 反拆 × 本地零绿边藏缝 × WebGL 1.0 刚柔分治运动链 × `uv_blinks_v2` 眨眼**
 
