@@ -42,14 +42,16 @@
 
 ## 2. Nano Banana 3 三底板提示词模板（严格串行调用！）
 
+> 以下模板以常见二次元角色构图为例；实际使用时请按具体画面的角色特征、前景物体和原图比例（如 `16:9` / `21:9` / `9:16`）替换括号内描述。
+
 ### 底板 1：`bg_clean.jpg`（纯净背景）
-> Edit this exact image into a 100% clean empty background plate for Live2D animation. Completely remove the anime girl, all of her hair, ribbons, cape, tail, held papers, [and foreground props to separate], and naturally inpaint the exact background behind her (chalkboard, desks, windows, bookshelves, floor, lighting, and perspective) in the identical anime illustration style. Do NOT shift, crop, zoom, or change any remaining background objects, colors, or lighting. Preserve exact 16:9 composition and pixel alignment.
+> Edit this exact image into a 100% clean empty background plate for Live2D animation. Completely remove the character, all of their hair, ribbons, cape, tail, held props, [and foreground occluders to separate], and naturally inpaint the exact background behind them ([background elements: chalkboard, desks, windows, bookshelves, floor, etc.], lighting, and perspective) in the identical illustration style. Do NOT shift, crop, zoom, or change any remaining background objects, colors, or lighting. Preserve exact original aspect ratio and pixel alignment.
 
 ### 底板 2：`char_chroma.jpg`（完整人物绿幕）
-> Edit this exact image into a Live2D character cutout on a flat solid pure `#00FF00` bright green chroma-key background. Keep ONLY the complete anime girl — including her full head, hair, ribbons, outfit, hands, legs/shoes, cape, tail, and held paper — in 100% identical pixel position, scale, pose, face, colors, and brushwork. Replace the entire background with uniform flat `#00FF00` green with zero shadows, zero gradient, and crisp clean edges. Do NOT shift, resize, or alter any character detail.
+> Edit this exact image into a Live2D character cutout on a flat solid pure `#00FF00` bright green chroma-key background. Keep ONLY the complete character — including their full head, hair, ribbons, outfit, hands, legs/shoes, cape, tail, and held props — in 100% identical pixel position, scale, pose, face, colors, and brushwork. Replace the entire background with uniform flat `#00FF00` green with zero shadows, zero gradient, and crisp clean edges. Do NOT shift, resize, or alter any character detail.
 
 ### 底板 3：`core_body_chroma.jpg`（核心躯干绿幕 — 分拆灵魂！）
-> Edit this chroma-key character image into a Live2D core torso-and-limbs layer on the exact same flat solid `#00FF00` bright green background. Keep her torso, outfit, collar, sleeves, arms/hands, skirt, and legs/shoes in 100% pixel-aligned position. Cleanly REMOVE: (1) her entire head, face, hair, headdress/ears, and earrings — cleanly inpainting her natural slender neck and collar underneath; (2) all long back hair, floating ribbons, cape, and tail — cleanly completing the occluded shoulders, sleeves, and skirt hem underneath; (3) any held paper slip/prop. Keep every kept body part pixel-identical on flat `#00FF00` green.
+> Edit this chroma-key character image into a Live2D core torso-and-limbs layer on the exact same flat solid `#00FF00` bright green background. Keep their torso, outfit, collar, sleeves, arms/hands, skirt/pants, and legs/shoes in 100% pixel-aligned position. Cleanly REMOVE: (1) their entire head, face, hair, headdress/ears, and earrings — cleanly inpainting their natural neck and collar underneath; (2) all long back hair, floating ribbons, cape, and tail — cleanly completing the occluded shoulders, sleeves, and hem underneath; (3) any held paper/prop. Keep every kept body part pixel-identical on flat `#00FF00` green.
 
 ---
 

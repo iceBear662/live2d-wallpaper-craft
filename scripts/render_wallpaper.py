@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
 """
-Universal Live2D WebGL Wallpaper Keyframe QA & 1080p60 Seamless MP4 Renderer.
-Used by the `live2d-wallpaper-craft` skill.
+Cross-platform Live2D WebGL Wallpaper Keyframe QA & Seamless MP4 Renderer.
+Used by the `live2d-wallpaper-craft` skill (macOS / Linux / Windows).
 
 Expects the target wallpaper's `index.html` to expose:
   - `window.__LIVE2D_READY__ === true`
-  - `window.setLoopPhase(p)` (with `?export=1&w=1920&h=1080`)
+  - `window.setLoopPhase(p)` (with `?export=1&w=<width>&h=<height>`)
 
 Usage:
   # 1) Render QA keyframes + seamless loop diff check:
   uv run --python 3.12 --with playwright --with opencv-python-headless --with numpy \\
-    python3 render_wallpaper.py --wallpaper-dir /path/to/wallpaper --mode keyframes --debug-dir /path/to/debug
+    python3 render_wallpaper.py --wallpaper-dir /path/to/wallpaper --mode keyframes
 
   # 2) Render 1080p @ 60fps 12s seamless MP4 + ffprobe & standalone HTML verification:
   uv run --python 3.12 --with playwright --with opencv-python-headless --with numpy \\
     python3 render_wallpaper.py --wallpaper-dir /path/to/wallpaper --mode video --out-mp4 /path/to/out.mp4
+
+  # 3) Verify standalone offline HTML loads cleanly with 0 console errors:
+  uv run --python 3.12 --with playwright \\
+    python3 render_wallpaper.py --wallpaper-dir /path/to/wallpaper --mode verify-standalone
 """
 
 import argparse
 import http.server
+import platform
+import shutil
 import socketserver
 import subprocess
 import threading
@@ -26,9 +32,53 @@ import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-DEFAULT_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-DEFAULT_FFMPEG = "/opt/homebrew/bin/ffmpeg"
-DEFAULT_FFPROBE = "/opt/homebrew/bin/ffprobe"
+
+def detect_binary(name: str, extra_candidates: list[str]) -> str:
+    found = shutil.which(name)
+    if found:
+        return found
+    for cand in extra_candidates:
+        if Path(cand).exists():
+            return cand
+    return name
+
+
+def detect_chrome() -> str | None:
+    system = platform.system()
+    candidates: list[str] = []
+    if system == "Darwin":
+        candidates = [
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        ]
+    elif system == "Windows":
+        candidates = [
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        ]
+    else:
+        for cmd in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"):
+            hit = shutil.which(cmd)
+            if hit:
+                return hit
+    for c in candidates:
+        if Path(c).exists():
+            return c
+    # Fall back to Playwright's bundled Chromium (executable_path=None)
+    return None
+
+
+def chrome_webgl_args() -> list[str]:
+    base = [
+        "--enable-webgl",
+        "--ignore-gpu-blocklist",
+        "--disable-background-timer-throttling",
+    ]
+    if platform.system() == "Darwin":
+        return ["--use-gl=angle", "--use-angle=metal"] + base
+    return base
 
 
 def serve_dir(directory: Path):
@@ -53,7 +103,7 @@ def verify_standalone_html(browser, standalone_path: Path):
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
     page.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
-    page.goto(f"file://{standalone_path.resolve()}", wait_until="load")
+    page.goto(standalone_path.resolve().as_uri(), wait_until="load")
     page.wait_for_function("window.__LIVE2D_READY__ === true", timeout=20000)
     page.close()
     if errs:
@@ -62,7 +112,10 @@ def verify_standalone_html(browser, standalone_path: Path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Live2D WebGL Wallpaper QA & 1080p60 MP4 Renderer")
+    default_ffmpeg = detect_binary("ffmpeg", ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"])
+    default_ffprobe = detect_binary("ffprobe", ["/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe"])
+
+    parser = argparse.ArgumentParser(description="Live2D WebGL Wallpaper QA & Seamless MP4 Renderer")
     parser.add_argument("--wallpaper-dir", type=Path, required=True, help="Directory containing index.html")
     parser.add_argument("--mode", choices=["keyframes", "video", "verify-standalone"], default="keyframes")
     parser.add_argument("--out-mp4", type=Path, default=None, help="Output MP4 path (required for --mode video)")
@@ -72,27 +125,22 @@ def main():
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--duration", type=float, default=12.0)
     parser.add_argument("--crf", type=int, default=15)
-    parser.add_argument("--chrome", type=str, default=DEFAULT_CHROME)
-    parser.add_argument("--ffmpeg", type=str, default=DEFAULT_FFMPEG)
-    parser.add_argument("--ffprobe", type=str, default=DEFAULT_FFPROBE)
+    parser.add_argument("--chrome", type=str, default=None, help="Optional Chrome/Chromium executable path")
+    parser.add_argument("--ffmpeg", type=str, default=default_ffmpeg)
+    parser.add_argument("--ffprobe", type=str, default=default_ffprobe)
     args = parser.parse_args()
 
     wp_dir = args.wallpaper_dir.resolve()
     if not (wp_dir / "index.html").exists():
         raise FileNotFoundError(f"index.html not found in {wp_dir}")
 
+    chrome_exe = args.chrome if args.chrome is not None else detect_chrome()
+    launch_kwargs = {"headless": True, "args": chrome_webgl_args()}
+    if chrome_exe:
+        launch_kwargs["executable_path"] = chrome_exe
+
     with sync_playwright() as p:
-        browser = p.chromium.launch(
-            executable_path=args.chrome,
-            headless=True,
-            args=[
-                "--use-gl=angle",
-                "--use-angle=metal",
-                "--enable-webgl",
-                "--ignore-gpu-blocklist",
-                "--disable-background-timer-throttling",
-            ],
-        )
+        browser = p.chromium.launch(**launch_kwargs)
 
         if args.mode == "verify-standalone":
             verify_standalone_html(browser, wp_dir / "live2d_wallpaper_standalone.html")
@@ -167,7 +215,6 @@ def main():
                 mb = out_mp4.stat().st_size / (1024 * 1024)
                 print(f"[video] Encoded {out_mp4} ({mb:.2f} MB)")
 
-                # Run ffprobe verification
                 probe = subprocess.check_output([
                     args.ffprobe, "-v", "error", "-select_streams", "v:0",
                     "-show_entries", "stream=codec_name,width,height,pix_fmt,r_frame_rate,nb_frames,duration",
