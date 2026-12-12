@@ -222,6 +222,33 @@ def save_split_grid(
     cv2.imwrite(str(out_path), blend, [cv2.IMWRITE_JPEG_QUALITY, 92])
 
 
+def save_zoom_grid(
+    img_bgr: np.ndarray,
+    x0: int,
+    y0: int,
+    x1: int,
+    y1: int,
+    scale: int,
+    out_path: Path,
+    grid_step: int = 20,
+) -> None:
+    """Save a 3x-4x nearest-zoomed local crop with 20px coordinate ticks for seam & eye calibration."""
+    H, W = img_bgr.shape[:2]
+    x0, y0 = max(0, int(x0)), max(0, int(y0))
+    x1, y1 = min(W, int(x1)), min(H, int(y1))
+    crop = img_bgr[y0:y1, x0:x1].copy()
+    big = cv2.resize(crop, ((x1 - x0) * scale, (y1 - y0) * scale), interpolation=cv2.INTER_NEAREST)
+    for x in range((x0 // grid_step + 1) * grid_step, x1, grid_step):
+        px = (x - x0) * scale
+        cv2.line(big, (px, 0), (px, big.shape[0]), (0, 255, 255), 1)
+        cv2.putText(big, str(x), (px + 2, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1)
+    for y in range((y0 // grid_step + 1) * grid_step, y1, grid_step):
+        py = (y - y0) * scale
+        cv2.line(big, (0, py), (big.shape[1], py), (0, 255, 255), 1)
+        cv2.putText(big, str(y), (2, py + 14), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1)
+    cv2.imwrite(str(out_path), big, [cv2.IMWRITE_JPEG_QUALITY, 94])
+
+
 def render_contact_sheet(
     layers: list[tuple[str, np.ndarray, np.ndarray]],
     out_path: Path,

@@ -221,6 +221,16 @@ def main():
                     "-of", "default=noprint_wrappers=1", str(out_mp4),
                 ], text=True)
                 print("[ffprobe]\n" + probe.strip())
+
+                # Decode 1 verification frame at t = duration * 0.25 (blink peak) for visual check
+                verify_ts = args.duration * 0.25
+                verify_jpg = out_mp4.with_name(f"{out_mp4.stem}_verify_t{verify_ts:.1f}s.jpg")
+                subprocess.run([
+                    args.ffmpeg, "-y", "-v", "error",
+                    "-ss", f"{verify_ts:.3f}", "-i", str(out_mp4),
+                    "-frames:v", "1", "-q:v", "2", str(verify_jpg),
+                ], check=True)
+                print(f"[verify] Decoded MP4 check frame: {verify_jpg}")
                 verify_standalone_html(browser, wp_dir / "live2d_wallpaper_standalone.html")
 
             page.close()
