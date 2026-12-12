@@ -55,11 +55,36 @@
 
 ---
 
-## 3. 避免四大拆层事故的检查公式
+## 2.5 可选增强：角色三视图 / 设定图辅助补全（主从隔离协议）
 
-1. **背景鬼影检查**：直接用 `read_file` 看 `L0_bg.png`，把视线扫过原人物轮廓所在的黑板/墙面/楼梯，必须完全找不到任何描边、灰影或色彩接缝。
-2. **1px 残边检查**：用 `core_body` 拆分出 `legs` 或 `arm` 后，父层扣减公式必须分段：
+当用户额外提供现成的**角色三视图、官方设定集或立绘参考图**（尤其适用于重度遮挡的复杂领口/胸饰/铠甲/披风/纹样，或容易误判肢体/服饰归属的透视构图）时，严格按以下规则接入：
+
+| 底板 / 步骤 | 是否传入三视图 | 理由 |
+|---|---|---|
+| `bg_clean.jpg` | ❌ 不传入 | 仅补场景背景，传入人物三视图纯属干扰 |
+| `char_chroma.jpg` | ❌ **不建议传入** | 原图人物本身完整，传入三视图易诱发模型把原画局部“改回三视图”而破坏像素一致性 |
+| `core_body_chroma.jpg` | ✅ **强烈推荐传入** | 精准指导被遮挡脖颈、领口、胸饰、肩袖、花纹与裙摆的解剖级补全 |
+| 独立后层补画（如完整披风/翅膀/后背饰品） | ✅ **推荐传入** | 利用三视图背面/侧面视角准确补全被躯干挡住的纹样与剪裁 |
+
+> 注：若用户没有现成三视图，普通单张静图**不建议**额外让 AI 现画一张三视图再反拆（多花配额且易引入二次脑补偏差）。
+
+### 主从隔离版 `core_body_chroma.jpg` 提示词模板（输入：`Image 1 = char_chroma.jpg`，`Image 2 = 角色三视图/设定图`）
+> **STRICT MASTER-SLAVE ROLE LOCK**:
+> - **Image 1 (`char_chroma`) is the ONLY spatial, pose, perspective, lighting, shading, and brushwork master.** Keep 100% exact pixel alignment, camera angle, lighting direction, color temperature, and rendering style of Image 1.
+> - **Image 2 (character turnaround / reference sheet) is DESIGN-ONLY REFERENCE** for reconstructing occluded outfit details (collar shape, chest ornaments, patterns, trims, sleeve/hem structure). **NEVER copy Image 2's standing pose, orthographic angle, or flat unshaded lighting.**
+>
+> Edit Image 1 into a Live2D core torso-and-limbs layer on the exact same flat solid `#00FF00` bright green background. Cleanly REMOVE: (1) head, face, hair, headdress/ears, earrings — inpainting the exact occluded neck and collar design guided by Image 2, shaded seamlessly in Image 1's lighting; (2) all long back hair, floating ribbons, cape, and tail — completing the occluded shoulders, sleeves, and hem guided by Image 2; (3) any held props. Keep every unoccluded pixel of the kept body parts 100% identical to Image 1.
+
+---
+
+## 3. 避免四大拆层事故的检查公式（兼作提交给用户的验收清单）
+
+在进入 WebGL 动画编写前，必须将 `L0_bg.png`、全图层棋盘格拼图（Contact Sheet）与极限姿态压测图（Stress-Test Pose）交由用户核对以下 5 项，有任一项不通过即返工重审，直至用户确认无误：
+
+1. **背景鬼影检查**：检查 `L0_bg.png`，把视线扫过原人物及道具轮廓所在的黑板/墙面/楼梯/水面，必须完全找不到任何描边、灰影、透视错位或色彩接缝。
+2. **补全完整性与参考一致性检查**：检查 `core_body_chroma` 与拆分后的每个人物部件层，确认被遮挡的脖颈、领口、肩袖、裙摆、手指、披风内衬补画完整无缺块；若提供了三视图/设定图，重点核对纹样、饰品与服饰归属是否一致且光影自然。
+3. **1px 残边检查**：用 `core_body` 拆分出 `legs` 或 `arm` 后，父层扣减公式必须分段：
    - **接缝带内**（如裙摆下沿 10px 窄带）：按颜色/精确边界切分，保留上层完整覆盖边缘；
    - **接缝带外**（如鞋子周围、手指周围）：对子层掩膜执行 **`cv2.dilate(..., 7×7)`** 后再从父层扣减，彻底消灭 1px 残影！
-3. **藏缝拖色检查**：调用 `extend_layer_behind` 时，遇到邻接高对比边缘（如黑手贴浅紫披风、紫裙贴肤色大腿、粉拇指贴白试卷），务必设 `erode_source_px=3..4` 并可叠加轻微目标纯色 `fill_tint_bgr`，保证藏缝色块 100% 纯净。
-4. **坐标网格先测后切**：写拆层多边形前，先输出一张带 `100px` 网格的 `char_only(红) vs shared(绿)` 叠加图 + `20px` 网格的 3–4× 局部放大图，绝不盲猜像素坐标。
+4. **藏缝拖色与极限摆动检查**：调用 `extend_layer_behind` 时，遇到邻接高对比边缘（如黑手贴浅紫披风、紫裙贴肤色大腿、粉拇指贴白试卷），务必设 `erode_source_px=3..4` 并可叠加轻微目标纯色 `fill_tint_bgr`；并在极限姿态压测图中确认大幅摆动后 0 露缝、0 绿边。
+5. **坐标网格先测后切**：写拆层多边形前，先输出一张带 `100px` 网格的 `char_only(红) vs shared(绿)` 叠加图 + `20px` 网格的 3–4× 局部放大图，绝不盲猜像素坐标。
