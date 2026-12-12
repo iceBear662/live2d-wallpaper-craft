@@ -65,14 +65,16 @@ flowchart LR
 
 ```bash
 # 示例 1：Antigravity（全局生效）
-git clone <your-repo-url> ~/.gemini/config/skills/live2d-wallpaper-craft
+git clone https://github.com/iceBear662/live2d-wallpaper-craft.git ~/.gemini/config/skills/live2d-wallpaper-craft
 
 # 示例 2：任意项目工作区生效（Antigravity / 通用 Agent Skills 约定）
-git clone <your-repo-url> .agents/skills/live2d-wallpaper-craft
+git clone https://github.com/iceBear662/live2d-wallpaper-craft.git .agents/skills/live2d-wallpaper-craft
 
 # 示例 3：Claude Code（全局生效）
-git clone <your-repo-url> ~/.claude/skills/live2d-wallpaper-craft
+git clone https://github.com/iceBear662/live2d-wallpaper-craft.git ~/.claude/skills/live2d-wallpaper-craft
 ```
+
+克隆私有仓库时，请使用有仓库访问权限的 GitHub 账号。三个安装位置按需选一个。
 
 ### 运行环境要求
 
@@ -117,23 +119,26 @@ live2d-wallpaper-craft/
 任何暴露了 `window.__LIVE2D_READY__` 与 `window.setLoopPhase(p)` 的 WebGL 壁纸工程都可直接调用：
 
 ```bash
+# 将这里改为包含 index.html 的壁纸目录。
+WALLPAPER_DIR="./my-wallpaper/wallpaper"
+
 # Step A：渲染关键帧并自动计算首尾帧无缝误差（loop_diff < 1.0 为合格）
 uv run --python 3.12 --with playwright --with opencv-python-headless --with numpy \
   python3 scripts/render_wallpaper.py \
-  --wallpaper-dir /path/to/wallpaper \
+  --wallpaper-dir "$WALLPAPER_DIR" \
   --mode keyframes
 
 # Step B：渲染 1920x1080 @ 60fps 12 秒无缝循环 MP4（含 ffprobe 与离线 HTML 0 报错校验）
 uv run --python 3.12 --with playwright --with opencv-python-headless --with numpy \
   python3 scripts/render_wallpaper.py \
-  --wallpaper-dir /path/to/wallpaper \
+  --wallpaper-dir "$WALLPAPER_DIR" \
   --mode video \
-  --out-mp4 /path/to/output/live2d_1080p60.mp4
+  --out-mp4 "$WALLPAPER_DIR/../live2d_1080p60.mp4"
 
 # Step C：单独校验双击离线 HTML
 uv run --python 3.12 --with playwright \
   python3 scripts/render_wallpaper.py \
-  --wallpaper-dir /path/to/wallpaper \
+  --wallpaper-dir "$WALLPAPER_DIR" \
   --mode verify-standalone
 ```
 
