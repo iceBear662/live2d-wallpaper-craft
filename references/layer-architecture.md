@@ -1,131 +1,117 @@
-# 图层拆分架构与 Nano Banana 3 反拆手册
+# 图层拆分架构与 Nano Banana 3 精细多层剥离手册
 
-## 0. 先定动效，再反推拆层（需求 → 图层映射表）
+## 0. 先定动效，再反推 Nano Banana 3 底板计划（需求 → 拆层映射表）
 
-开工前先核对用户想让画面哪些部位动，只拆「需要动」和「会产生前后遮挡」的部件，不要求动的区域尽量合层保刚性：
+开工前先核对用户想让画面哪些部位动：**所有存在实质遮挡且需要大幅运动的核心部件，均由 Nano Banana 3 单独剥离并按原画风真绘补全被遮挡结构**；未要求动且无遮挡冲突的部位保持合层刚性，极小无遮挡微件再由本地精确切分。
 
-| 用户提出的动效需求 | 必拆图层 | 实现方式与防扭曲要点 |
+| 用户提出的动效需求 | 对应 Nano Banana 3 独立底板 / 局部拆法 | 补全与防扭曲要点 |
 |---|---|---|
-| **眨眼** | 独立 `L_head`（或轻量档的 `L_char_main`） | 片元着色器执行 `uv_blinks_v2` 刚性睫毛分段闭合，**无需额外闭眼贴图** |
-| **头部轻摆 / 点头** | 独立 `L_head` + `core_body` 补全脖颈 | 脖颈向上藏缝 `18–26px`，头部做 100% 刚性等比颈部枢轴旋转 |
-| **发丝微动 / 长发飘逸** | `L_back_hair`（后发/发尾飘带）；极端精拆可再拆左右垂落颊发 | 根部向头后/发髻后藏缝 `14–24px`，自由端施加幂次悬臂行波 |
-| **裙摆飘动 / 衣角微风** | 独立裙摆或下摆 + 补全后方大腿/阴影（或拆出 `L_legs_shoes` 置于裙下） | 仅在裙摆下缘自由边施加柔和行波，腰线与双腿保持刚性不拉弯 |
-| **披风 / 尾巴 / 翅膀** | `L_cape` / `L_tail` / `L_wings` 置于躯干后层 | `char_chroma - core_body_chroma` 剥离，腐蚀 `3–4px` 后向遮挡区延 `24–30px` |
-| **手臂挥动 / 手持物晃动** | 独立 `L_arm` + 独立 `L_held_prop` | 手臂做 100% 刚性肩/肘枢轴旋转；纸张/道具做父子联动并注意手指前后遮挡 |
-| **耳饰 / 兽耳 / 呆毛** | `L_earring` / `L_ears_ahoge`（头部子节点） | 先做局部根部刚性钟摆/微抖，再继承完整头部变换 |
-| **环境微风 / 前景视差** | `L_curtain` / `L_fg_occluder`（窗帘、麦克风、漂浮物） | 从 `bg_clean` 或 `master - bg_clean` 独立剥离，赋予差异化 `depth` 视差权重 |
+| **眨眼** | 独立 `head_only_chroma`（或轻量档 `char_chroma`） | 片元着色器执行 `uv_blinks_v2` 刚性睫毛分段闭合，**无需额外闭眼贴图** |
+| **头部轻摆 / 点头** | `head_only_chroma` + `core_torso_chroma` | Nano Banana 3 在 `core_torso` 真绘补全完整脖颈与领口，头部做 100% 刚性等比枢轴旋转 |
+| **发丝微动 / 长发飘逸** | `back_hair_chroma`（独立长后发/发尾飘带）；极致档可再拆左右垂落前发 | AI 真绘补全被头/肩挡住的后发根部与发丝层次，自由端施加幂次悬臂行波 |
+| **裙摆飘动 / 摆腿** | `legs_shoes_chroma`（向上真绘补全裙下大腿光影）+ `core_torso_chroma`（或极致档独立 `skirt_chroma`） | 大幅摆腿时露出真实手绘大腿与阴影，双腿/鞋跟保持 100% 刚性不形变 |
+| **披风 / 尾巴 / 翅膀** | `cape_chroma` / `tail_chroma` / `wings_chroma`（置于躯干后层） | AI 真绘补全被手臂/躯干/裙摆挡住的布褶、花纹与尾根阴影，彻底告别纯色块涂抹 |
+| **手臂挥动 / 手持物晃动** | `arm_chroma`（独立挥动手臂+握持手）+ `held_prop_chroma`（独立完整道具/纸张） | AI 真绘补全被手指捏住的纸角/握柄与袖口接入端；手臂刚性旋转，注意拇指压在纸前 |
+| **耳饰 / 兽耳 / 呆毛** | 从 `head_only_chroma` 局部 ROI 切分（或大体积饰品单独出底板） | 先做局部根部刚性钟摆/微抖，再继承完整头部变换 |
+| **环境微风 / 前景视差** | `bg_clean`（去人去前景）+ `fg_props_chroma` / `curtain_chroma`（交错复杂时由 AI 单独剥离） | 100% 刚性纯净背景 + 独立前景/环境动件差异化 `depth` 视差权重 |
 
 ---
 
-## 1. 三档图层拆分方案参考
+## 1. 三档 Nano Banana 3 精细拆层方案
 
-### 档位一：轻量快速档（5–6 层 · 仅需 2 张 AI 底板）
-适用于想节省生图配额、快速预览，或角色本身姿态收拢无需拆四肢的画面：
-- **AI 底板（2 次串行）**：仅生成 `raw/bg_clean.jpg` 与 `raw/char_chroma.jpg`；
-- **典型 5–6 层结构**：
-  - `L0_bg`：100% 刚性纯净背景（绝不回贴 `master.jpg`）；
-  - `L1_bg_prop`（可选）：窗帘/漂浮云雾等独立微动背景物；
-  - `L2_soft_appendage`：直接从 `char_chroma` 外部自由端切出 1–2 个大附件（如尾巴、大披风外缘或长后发尾端，根部向人物体内延 `16–24px` 藏缝）；
-  - `L3_char_main`：人物主体（**防扭曲铁律**：由于头与躯干未分开，仅做**整人刚性轻缓浮游/呼吸缩放 + 等比微小滚转 `±0.8°`**，并在片元中叠加 `uv_blinks_v2` 眨眼；**绝不在整个人物平面上做局部高斯拉扯**！）；
-  - `L4_fg_occluder`（可选）：由 `master - bg_clean` 提取的前景麦克风/枝叶/纸张，用于强反向 2.5D 景深视差。
+### 档位一：轻量快速档（5–6 层 · 约 3–4 次 Nano Banana 3 串行）
+适用于节省生图配额、快速预览，或仅需轻柔微动/姿态收拢的构图：
+1. `raw/bg_clean.jpg`：移除人物与需要独立动的前景遮挡物，干净补全背景；
+2. `raw/char_chroma.jpg`：完整人物 `#00FF00` 绿幕；
+3. `raw/core_torso_chroma.jpg`：去头/后发/大附件，由 AI 真绘补全脖颈、领口与肩背；
+4. *(按动效清单可选)* 1 张独立大动件底板（如完整 `cape_chroma` / `tail_chroma` / `fg_props_chroma`）。
+- 其余如简单头部可直接由 `char_chroma - core_torso_chroma` 提取，整人躯干四肢保持刚性合层，避免局部高斯拉扯。
 
 ---
 
-### 档位二：精细标准档（8–10 层 · 推荐 · 3 张 AI 底板）
+### 档位二：精细标准档（推荐 · 8–10 层 · 约 5–7 次 Nano Banana 3 串行）
 
-#### A. 室内坐姿 / 半身构图（典型：8–9 层）
-以「放课后广播室少女」为范本：
+不再依赖大面积 OpenCV 硬切与纯色涂抹藏缝，每个需要大幅运动的核心遮挡组均由 **Nano Banana 3 直接基于 `char_chroma`（或 `master`）串行剥离并真绘补全**：
 
-| Z-Order | 图层名 | 来源 | 运动性质 | 藏缝要求 |
-|---|---|---|---|---|
-| `L0` | `bg` | 纯对齐 `bg_clean`（窗帘后填顺滑墙色） | 100% 刚性（负深度视差） | 禁止回贴 `master.jpg` |
-| `L1` | `bg_soft_prop`（如窗帘） | 从 `bg_clean` 提取 | 顶部锚定迎风飘动 | 背后用周围墙色平滑渐变补齐 |
-| `L2` | `back_hair_tails`（发髻飘带） | `char_only`（发尾 ROI） | 继承头部 + 悬臂风动 | 向发髻内侧延伸 `14–18px` |
-| `L3` | `held_prop`（手持便签） | `char_only`（纸片 ROI） | 继承躯干 + 指尖枢轴 + 角端微颤 | 向手指捏持处延伸 `10–12px` |
-| `L4` | `torso_arms` | `core_body_chroma` | 支点锚定呼吸 + 自由领尖微动（袖章/手指刚性） | 脖颈向上延伸 `18–22px` |
-| `L5` | `head` | `char_only ∪ neck_diff`（扣耳饰/发尾） | **100% 刚性**等比颈部枢轴旋转 | 发髻保持完整，扣减发尾时不扣藏缝区 |
-| `L6` | `earring`（耳坠） | `neck_diff`（耳垂 ROI） | **100% 刚性**耳垂钟摆（继承头部） | 背后 `torso_arms` 已补全脖颈 |
-| `L7` | `mid_prop`（窗台卷纸） | `master - bg_clean`（非人物区） | 内角锚定微风翻卷 | 仅取不与人物重叠区 |
-| `L8` | `fg_occluder`（前景麦克风） | `master - bg_clean`（前景 ROI） | **100% 刚性**强反向 2.5D 视差 | 过滤桌面暖色反光杂点 |
+| 序号 | Nano Banana 3 底板（存 `raw/`） | 输入基准 | 是否喂三视图 | 产出最终图层（经 ECC 对齐 & 零绿边抠图） |
+|---:|---|---|---|---|
+| 1 | `bg_clean.jpg` | `master.jpg` | ❌ 不喂 | `L0_bg.png`（100% 刚性纯净背景，绝不回贴原图） |
+| 2 | `char_chroma.jpg` | `master.jpg` | ❌ 不喂 | 唯一空间对齐锚点 & 局部微件提取源 |
+| 3 | `head_only_chroma.jpg` | `char_chroma.jpg` | ❌ 一般不喂 | `L_head.png`（完整头+脸+前发），另可从局部微拆小耳坠/兽耳/呆毛 |
+| 4 | `core_torso_chroma.jpg` | `char_chroma.jpg` | ✅ 强烈推荐 | `L_torso.png`（AI 真绘补全完整脖颈、领口、胸口、肩袖与裙摆） |
+| 5 | `legs_shoes_chroma.jpg` 或 `arm_prop_chroma.jpg`（按动效 1–2 张） | `char_chroma.jpg` | ✅ 推荐 | `L_legs_shoes.png`（AI 真绘裙下大腿段）/ `L_arm.png` / `L_held_prop.png`（AI 补全被指遮挡的纸角/握柄） |
+| 6 | `back_appendages_chroma.jpg`（按动效 1–2 张） | `char_chroma.jpg` | ✅ 强烈推荐 | `L_back_hair.png`、`L_cape.png`、`L_tail.png`（AI 真绘被躯干遮挡的根部发丝/披风内衬/尾根；互不重叠的可同出一张再本地零误差切开省配额） |
+| 7 | `fg_props_chroma.jpg` *(可选，若前景/窗帘交错复杂)* | `master.jpg` | ❌ 不喂 | `L_curtain.png` / `L_fg_occluder.png`（强反向 2.5D 视差） |
 
-### B. 失重浮空 / 全身多附件构图（典型：9–10 层）
-以「星穹图书馆猫娘」为范本：
-
-| Z-Order | 图层名 | 来源 | 运动性质 | 藏缝要求 |
-|---|---|---|---|---|
-| `L0` | `bg` | 纯对齐 `bg_clean` | **100% 刚性**（金属星环/楼梯绝不扭曲！） | 绝不贴回 `master.jpg` |
-| `L1` | `back_hair` | `char_only`（除去头/披风/尾巴的上下飘发丝带） | 上发随头 + 下丝带随躯干，悬臂行波 | 向头后与袖后延伸 `20–24px` |
-| `L2` | `cape`（披风） | `char_only`（披风精确多边形） | 继承躯干 + 宽幅悬臂鼓风波 | 先腐蚀 `4px` 再向手/袖后延 `28–30px`，防黑手指描边拖色 |
-| `L3` | `tail`（猫尾） | `char_only`（尾巴 ROI） | 继承躯干 + 流畅 S 型甩尾 | 先腐蚀 `3px` 再向裙后延 `26–28px` |
-| `L4` | `legs_shoes`（双腿/袜/鞋） | 从 `core_body` 沿裙摆下沿切出 | **100% 刚性**髋部枢轴轻摆（零鞋跟形变） | 先腐蚀 `4px` 再向上延 `24–26px` 纯肤色大腿 |
-| `L5` | `independent_arm`（外展左臂+五指） | 从 `core_body` 沿外套翻领接缝切出 | **100% 刚性**肩部枢轴轻挥（零五指形变） | 向翻领后延 `16–18px` |
-| `L6` | `torso_skirt` | `core_body` 扣除 `L4`/`L5`（外部轮廓用 `dilate 7px` 扣净！） | 失重 8 字浮游 + 轻缓滚转 | 脖颈向上延 `18–20px` |
-| `L7` | `head` | `char_only ∪ chin_diff`（扣耳/呆毛） | **100% 刚性**颈部枢轴 + `uv_blinks_v2` 眨眼 | 保留头顶实体支撑耳根 |
-| `L8` | `ears_ahoge` | 从 `head` 切出双耳 + 呆毛 | **100% 刚性**各自耳根/发根周期轻抖（继承头） | 根部向头顶延 `9–10px` |
-
-### C. 场景交互 / 大道具 + 地面遮挡构图（典型：9 层）
-以「教室海浪鲸鱼女仆」为范本：
-
-- **手握纸张的遮挡秘诀**：如果 `core_body_chroma` 为了去掉纸张而把手改成了张开的五指，**绝不要直接用张开的手**！应当把 `char_chroma` 里真正握纸的小臂+手腕+拇指单独切为 `L_raised_arm`，把纸切为 `L_held_paper`（置于手臂层之后，向拇指后延伸 `16px` 纯纸色），这样拇指会像真手一样压在挥动的纸张前面！
-- **地面/水花压边层（`L_fg_water_rim`）**：如果角色下半身接触地面水花、草丛或散落纸张，从 `L0_bg` 在角色裙摆底边处提取一条羽化 `20–30px` 的薄前景压边层盖在最顶层，让角色自然「嵌」进场景中，呼吸上下动时绝不露出硬切底边。
+> **关键细节（手握纸张/道具）**：如果 `arm` 与 `held_prop` 存在手指压在纸前的真实握持遮挡，分别让 Nano Banana 3 产出「完整道具 `held_prop_chroma`（补全被拇指挡住的一角）」和「保持原握持手势的 `arm_chroma`」，渲染时将 `L_held_prop` 置于 `L_arm` 之后，拇指便会自然压在挥动的纸张前面！
 
 ---
 
-### 档位三：极致精拆档（11–14 层 · 4–5 张 AI 底板）
-适用于主视觉精修、双人构图或前景/服饰层次极其丰富的画面，在标准 8–10 层的基础上额外追加 1–2 张 Nano Banana 3 底板：
-- **第 4 张底板 `raw/back_layer_chroma.jpg`（独立后层完整补全）**：当披风、大翅膀或超长后发被躯干挡住的面积超过 30% 时，单独让模型移除躯干与前景，完整补出被挡住的后层结构（若有三视图背面视角，务必用「主从隔离协议」作为 Image 2 喂入！）；
-- **第 5 张底板 `raw/fg_props_chroma.jpg` 或双人独立分离底板**：
-  - 单人复杂场景：专门把漂浮碎晶、飘散试卷、前景花瓣/栏杆分离成 2–3 个不同深度的独立前景层，获得电影级 3 层 2.5D 景深视差；
-  - 双人构图：前后角色分别拆出独立的 `char_chroma` + `core_body_chroma`，各自建立独立呼吸与眨眼节奏（错开相位避免机械同步）；
-- **额外局部微件**：从 `head` 进一步拆出左右两侧独立垂落颊发（各自由根部悬臂飘动）、领结/胸前挂饰独立摆动，总层数控制在 `11–14` 层内。
+### 档位三：极致精拆档（11–14 层 · 约 8–12 次 Nano Banana 3 串行 · 支持断点续拆）
+适用于主视觉精修、强动态表现、双人构图或前景/服饰层次极其丰富的场景：
+- 在标准档基础上，将原本可合并的部件进一步拆为**各自专属的 Nano Banana 3 真绘补全底板**：
+  - 独立 `back_hair_chroma`、独立 `cape_chroma`、独立 `tail_or_wings_chroma`（彻底解耦长发压披风、披风压尾巴的多重遮挡）；
+  - 独立 `left_arm_chroma` + 独立 `right_arm_chroma` + 独立 `skirt_chroma` + 独立 `legs_shoes_chroma`；
+  - 独立 `front_hair_locks_chroma`（左右垂落长颊发单独飘动，不带动脸部与衣领）；
+  - 2–3 层不同景深的独立前景飘浮物（碎晶、试卷、花瓣、栏杆），或双人构图的前/后角色全套独立分层。
+- **配额与断点纪律**：8–12 次串行调用接近单个 5 小时配额窗口上限（实测约 10–14 次）。每成功生成 1 张底板必须**立即落盘到 `raw/`**；如中途遇 429 限流立即暂停告知用户，待配额恢复后从缺失的那张底板无缝继续。
 
 ---
 
-## 2. Nano Banana 3 三底板提示词模板（严格串行调用！）
+## 2. Nano Banana 3 精细多层剥离提示词模板（严格串行 · 单源锚定！）
 
-> 以下模板以常见二次元角色构图为例；实际使用时请按具体画面的角色特征、前景物体和原图比例（如 `16:9` / `21:9` / `9:16`）替换括号内描述。
+> **单源锚定原则**：除 `bg_clean` 和 `fg_props` 以 `master` 为输入外，其余人物精细部件底板**全部直接以 `char_chroma.jpg` 作为 Image 1 输入**，杜绝多轮套娃退化。请按实际画面替换方括号内描述。
 
-### 底板 1：`bg_clean.jpg`（纯净背景）
-> Edit this exact image into a 100% clean empty background plate for Live2D animation. Completely remove the character, all of their hair, ribbons, cape, tail, held props, [and foreground occluders to separate], and naturally inpaint the exact background behind them ([background elements: chalkboard, desks, windows, bookshelves, floor, etc.], lighting, and perspective) in the identical illustration style. Do NOT shift, crop, zoom, or change any remaining background objects, colors, or lighting. Preserve exact original aspect ratio and pixel alignment.
+### 底板 1：`bg_clean.jpg`（输入：`master`）
+> Edit this exact image into a 100% clean empty background plate for Live2D animation. Completely remove the character, all of their hair, ribbons, cape, tail, held props, [and foreground/environmental moving props such as microphones, curtains, floating papers], and naturally inpaint the exact background behind them ([background elements: chalkboard, desks, windows, bookshelves, walls, floor, etc.], lighting, and perspective) in the identical illustration style. Do NOT shift, crop, zoom, or change any remaining background objects, colors, or lighting. Preserve exact original aspect ratio and pixel alignment.
 
-### 底板 2：`char_chroma.jpg`（完整人物绿幕）
+### 底板 2：`char_chroma.jpg`（输入：`master`）
 > Edit this exact image into a Live2D character cutout on a flat solid pure `#00FF00` bright green chroma-key background. Keep ONLY the complete character — including their full head, hair, ribbons, outfit, hands, legs/shoes, cape, tail, and held props — in 100% identical pixel position, scale, pose, face, colors, and brushwork. Replace the entire background with uniform flat `#00FF00` green with zero shadows, zero gradient, and crisp clean edges. Do NOT shift, resize, or alter any character detail.
 
-### 底板 3：`core_body_chroma.jpg`（核心躯干绿幕 — 分拆灵魂！）
-> Edit this chroma-key character image into a Live2D core torso-and-limbs layer on the exact same flat solid `#00FF00` bright green background. Keep their torso, outfit, collar, sleeves, arms/hands, skirt/pants, and legs/shoes in 100% pixel-aligned position. Cleanly REMOVE: (1) their entire head, face, hair, headdress/ears, and earrings — cleanly inpainting their natural neck and collar underneath; (2) all long back hair, floating ribbons, cape, and tail — cleanly completing the occluded shoulders, sleeves, and hem underneath; (3) any held paper/prop. Keep every kept body part pixel-identical on flat `#00FF00` green.
+### 底板 3：`head_only_chroma.jpg`（输入：`char_chroma`）
+> Edit this chroma-key character image into a Live2D isolated HEAD layer on the exact same flat solid `#00FF00` bright green background. Keep ONLY the character's head, face, eyes, bangs, cheek/front hair locks, crown hair/bun, headdress/ears, and [earrings if kept on head] in 100% identical pixel position, scale, expression, colors, and brushwork. Cleanly REMOVE the neck below the jawline, entire torso, collar, shoulders, arms, hands, outfit, long trailing back hair behind the shoulders, cape, tail, and held props — replacing all removed areas with uniform flat `#00FF00` green. Preserve crisp delicate hair tips over `#00FF00` with zero green shadows.
+
+### 底板 4：`core_torso_chroma.jpg`（输入：`char_chroma`，可选叠加 `Image 2 = 三视图`）
+> Edit this chroma-key character image into a Live2D CORE TORSO layer on the exact same flat solid `#00FF00` bright green background. Keep the torso, outfit bodice, collar, [attached sleeves/arms if not separated], and [skirt/waist if not separated] in 100% pixel-aligned position. Cleanly REMOVE: (1) the entire head, face, bangs, cheek hair, headdress/ears, and earrings — naturally painting and extending the occluded slender neck and complete collar/neckline underneath in the identical anime shading and lighting; (2) all long back hair, floating ribbons, cape, and tail — naturally completing the occluded shoulders, sleeves, and skirt/hem edges underneath; (3) [any separately extracted limbs or held props, cleanly completing the occluded jacket lapel/waist/skirt hem behind them]. Keep every unoccluded pixel 100% identical to the input on flat `#00FF00` green.
+
+### 底板 5A：`legs_shoes_chroma.jpg`（独立双腿与鞋 · 输入：`char_chroma`，可选叠加 `Image 2 = 三视图`）
+> Edit this chroma-key character image into a Live2D isolated LEGS & SHOES layer on the exact same flat solid `#00FF00` bright green background. Keep ONLY both legs, socks/stockings, leg accessories, and shoes in 100% pixel-aligned position, colors, and brushwork. Cleanly REMOVE the entire head, hair, torso, arms, cape, tail, and skirt — and naturally paint/extend the upper thighs upward by a short hidden overlap beneath where the skirt hem was, matching the exact anime skin shading and lighting so the legs can swing beneath the skirt with zero seams. Replace all removed areas with uniform flat `#00FF00` green.
+
+### 底板 5B：`arm_chroma.jpg`（独立挥动手臂 · 输入：`char_chroma`）
+> Edit this chroma-key character image into a Live2D isolated [LEFT/RIGHT] ARM & HAND layer on the exact same flat solid `#00FF00` bright green background. Keep ONLY the [left/right] sleeve, forearm, wrist, and exact hand/fingers pose in 100% pixel-aligned position and brushwork. Cleanly REMOVE the head, torso, other arm, skirt, legs, hair, cape, tail, and held props — gently completing the shoulder/sleeve attachment end so it tucks cleanly behind the jacket/collar seam. Replace all removed areas with uniform flat `#00FF00` green.
+
+### 底板 6：`back_appendages_chroma.jpg`（独立后发 / 披风 / 尾巴 / 翅膀 · 输入：`char_chroma`，可选叠加 `Image 2 = 三视图`）
+> Edit this chroma-key character image into a Live2D isolated [BACK HAIR & RIBBONS / BILLOWING CAPE / TAIL / WINGS] layer on the exact same flat solid `#00FF00` bright green background. Keep ONLY the [specified back appendage(s)] in 100% pixel-aligned position, colors, gold trims, and brushwork. Cleanly REMOVE the head, face, torso, arms, hands, skirt, legs, and other unrelated parts — and naturally paint/complete the occluded root section and inner fabric/hair/fur folds that were hidden behind the [head / shoulders / extended arm / skirt] in the exact same lighting and shading, so the appendage can billow and sway freely with real hand-painted continuity and zero gaps. Replace everything else with uniform flat `#00FF00` green.
+
+### 底板 7：`held_prop_chroma.jpg` 或 `fg_props_chroma.jpg`（独立手持道具或前景遮挡物 · 输入：`char_chroma` 或 `master`）
+> Edit this image into a Live2D isolated [HELD PAPER / PROP / SHEER CURTAIN / FOREGROUND MICROPHONES] layer on a flat solid pure `#00FF00` bright green background. Keep ONLY the [specified prop(s)] in 100% pixel-aligned position, perspective, details, and brushwork. Cleanly REMOVE the character, hands/fingers, and entire background — naturally painting/completing the small corner/grip area that was occluded behind the character's fingers/thumb in the identical paper/prop texture and lighting. Replace everything else with uniform flat `#00FF00` green.
 
 ---
 
 ## 2.5 可选增强：角色三视图 / 设定图辅助补全（主从隔离协议）
 
-当用户额外提供现成的**角色三视图、官方设定集或立绘参考图**（尤其适用于重度遮挡的复杂领口/胸饰/铠甲/披风/纹样，或容易误判肢体/服饰归属的透视构图）时，严格按以下规则接入：
+当用户额外提供现成的**角色三视图、官方设定集或立绘参考图**时，严格按以下阶段接入：
 
 | 底板 / 步骤 | 是否传入三视图 | 理由 |
 |---|---|---|
-| `bg_clean.jpg` | ❌ 不传入 | 仅补场景背景，传入人物三视图纯属干扰 |
-| `char_chroma.jpg` | ❌ **不建议传入** | 原图人物本身完整，传入三视图易诱发模型把原画局部“改回三视图”而破坏像素一致性 |
-| `core_body_chroma.jpg` | ✅ **强烈推荐传入** | 精准指导被遮挡脖颈、领口、胸饰、肩袖、花纹与裙摆的解剖级补全 |
-| 独立后层补画（如完整披风/翅膀/后背饰品） | ✅ **推荐传入** | 利用三视图背面/侧面视角准确补全被躯干挡住的纹样与剪裁 |
+| `bg_clean.jpg` / `fg_props_chroma.jpg` | ❌ 不传入 | 纯环境/前景道具，人物三视图纯属干扰 |
+| `char_chroma.jpg` / `head_only_chroma.jpg` | ❌ **不建议传入** | 原图主体与面部本身完整，传入三视图易诱发局部细节被“改回三视图”而破坏原画一致性 |
+| `core_torso_chroma.jpg` | ✅ **强烈推荐传入** | 精准还原被遮挡脖颈、领口、胸饰、肩袖与花纹 |
+| `back_appendages_chroma` / `legs_shoes_chroma` | ✅ **强烈推荐传入** | 利用三视图背面/侧面视角精准补画被躯干或裙摆挡住的披风纹样、发尾层次、尾根与服饰内衬 |
 
-> 注：若用户没有现成三视图，普通单张静图**不建议**额外让 AI 现画一张三视图再反拆（多花配额且易引入二次脑补偏差）。
-
-### 主从隔离版 `core_body_chroma.jpg` 提示词模板（输入：`Image 1 = char_chroma.jpg`，`Image 2 = 角色三视图/设定图`）
+### 主从隔离前置指令（附加到上述 4 / 5 / 6 任意模板顶部，输入：`Image 1 = char_chroma.jpg`，`Image 2 = 角色三视图`）
 > **STRICT MASTER-SLAVE ROLE LOCK**:
 > - **Image 1 (`char_chroma`) is the ONLY spatial, pose, perspective, lighting, shading, and brushwork master.** Keep 100% exact pixel alignment, camera angle, lighting direction, color temperature, and rendering style of Image 1.
-> - **Image 2 (character turnaround / reference sheet) is DESIGN-ONLY REFERENCE** for reconstructing occluded outfit details (collar shape, chest ornaments, patterns, trims, sleeve/hem structure). **NEVER copy Image 2's standing pose, orthographic angle, or flat unshaded lighting.**
->
-> Edit Image 1 into a Live2D core torso-and-limbs layer on the exact same flat solid `#00FF00` bright green background. Cleanly REMOVE: (1) head, face, hair, headdress/ears, earrings — inpainting the exact occluded neck and collar design guided by Image 2, shaded seamlessly in Image 1's lighting; (2) all long back hair, floating ribbons, cape, and tail — completing the occluded shoulders, sleeves, and hem guided by Image 2; (3) any held props. Keep every unoccluded pixel of the kept body parts 100% identical to Image 1.
+> - **Image 2 (character turnaround / reference sheet) is DESIGN-ONLY REFERENCE** for reconstructing occluded outfit/hair/accessory details (collar shape, chest ornaments, back cape patterns, trims, skirt/sleeve/leg design). **NEVER copy Image 2's standing pose, orthographic angle, or flat unshaded lighting.**
 
 ---
 
-## 3. 避免四大拆层事故的检查公式（兼作提交给用户的验收清单）
+## 3. 五项拆层质检公式（兼作 Step 2.5 人工验收清单）
 
-在进入 WebGL 动画编写前，必须将 `L0_bg.png`、全图层棋盘格拼图（Contact Sheet）与极限姿态压测图（Stress-Test Pose）交由用户核对以下 5 项，有任一项不通过即返工重审，直至用户确认无误：
+在进入 WebGL 动画编写前，必须将 `L0_bg.png`、全图层棋盘格拼图（Contact Sheet）、静止还原对比图（`check_rest_composite_diff`）与极限姿态压测图（Stress-Test Pose）交由用户核对以下 5 项，有任一项不通过即返工重审，直至用户确认无误：
 
 1. **背景鬼影检查**：检查 `L0_bg.png`，把视线扫过原人物及道具轮廓所在的黑板/墙面/楼梯/水面，必须完全找不到任何描边、灰影、透视错位或色彩接缝。
-2. **补全完整性与参考一致性检查**：检查 `core_body_chroma` 与拆分后的每个人物部件层，确认被遮挡的脖颈、领口、肩袖、裙摆、手指、披风内衬补画完整无缺块；若提供了三视图/设定图，重点核对纹样、饰品与服饰归属是否一致且光影自然。
-3. **1px 残边检查**：用 `core_body` 拆分出 `legs` 或 `arm` 后，父层扣减公式必须分段：
-   - **接缝带内**（如裙摆下沿 10px 窄带）：按颜色/精确边界切分，保留上层完整覆盖边缘；
-   - **接缝带外**（如鞋子周围、手指周围）：对子层掩膜执行 **`cv2.dilate(..., 7×7)`** 后再从父层扣减，彻底消灭 1px 残影！
-4. **藏缝拖色与极限摆动检查**：调用 `extend_layer_behind` 时，遇到邻接高对比边缘（如黑手贴浅紫披风、紫裙贴肤色大腿、粉拇指贴白试卷），务必设 `erode_source_px=3..4` 并可叠加轻微目标纯色 `fill_tint_bgr`；并在极限姿态压测图中确认大幅摆动后 0 露缝、0 绿边。
-5. **坐标网格先测后切**：写拆层多边形前，先输出一张带 `100px` 网格的 `char_only(红) vs shared(绿)` 叠加图 + `20px` 网格的 3–4× 局部放大图，绝不盲猜像素坐标。
+2. **多底板真绘补全完整性与参考一致性检查**：逐层检查 Nano Banana 3 生成的独立头部、躯干、双腿/手臂、后发、披风、尾巴、手持道具，确认被遮挡的脖颈、领口、肩袖、大腿、披风褶皱、纸角均按原画风自然补全；若提供了三视图/设定图，核对纹样、饰品与服饰归属是否一致且融入原图光影。
+3. **静止原位还原与防超界露馅检查**：检查 `check_rest_composite_diff` 输出的静止叠合图与差异热力图——多张 Nano Banana 3 底板做完可见区 ECC 对齐和色温锚定后，在静止零位必须 100% 还原 `master.jpg`；若某张补全底板的隐藏补画不小心画超了前层边缘而在静止原位冒头，必须及时修剪该超界边缘！
+4. **极限姿态压测与 1px 残边检查**：检查极限姿态压测图，确认大幅旋转/摆动后 0 裂缝、0 绿边、露出自然手绘补全；对极小微件（耳坠/兽耳/呆毛）用本地掩膜扣减父层时，接缝外自由轮廓务必用 `cv2.dilate(..., 7×7)` 扣净防 1px 残影。
+5. **坐标网格先测后切**：凡涉及局部微件切分或 `uv_blinks_v2` 眼部标定，先用 `save_split_grid`（`100px`）+ `save_zoom_grid`（`20px` 3–4× 放大）精量像素坐标，绝不盲猜。

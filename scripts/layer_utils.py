@@ -299,3 +299,37 @@ def composite_layers(stack: list[tuple[np.ndarray, np.ndarray]]) -> np.ndarray:
         af = np.clip(a, 0.0, 1.0)[:, :, None]
         canvas = canvas * (1.0 - af) + bgr.astype(np.float32) * af
     return np.clip(np.round(canvas), 0, 255).astype(np.uint8)
+
+
+def check_rest_composite_diff(
+    master_bgr: np.ndarray,
+    stack: list[tuple[np.ndarray, np.ndarray]],
+    out_path: Path,
+) -> float:
+    """
+    Composite all layers at rest pose (zero motion) and compare against master_bgr.
+    Saves a 3-panel visual QA strip: [Master | Rest Composite | 4x Abs Diff Heatmap].
+    Catches cross-plate color drift, misalignment, or protruding AI inpaint overhangs!
+    Returns mean absolute pixel difference (0..255).
+    """
+    rest = composite_layers(stack)
+    diff = np.abs(rest.astype(np.float32) - master_bgr.astype(np.float32)).mean(axis=2)
+    mad = float(diff.mean())
+    heat = cv2.applyColorMap(np.clip(diff * 4.0, 0, 255).astype(np.uint8), cv2.COLORMAP_INFERNO)
+
+    H, W = master_bgr.shape[:2]
+    tw, th = 480, int(round(480 * H / float(W)))
+    panels = []
+    for label, im in [
+        ("Master (Ground Truth)", master_bgr),
+        ("Rest Composite (All Layers)", rest),
+        (f"4x Diff Heatmap (MAD={mad:.2f})", heat),
+    ]:
+        tile = cv2.resize(im, (tw, th), interpolation=cv2.INTER_AREA)
+        cv2.rectangle(tile, (0, 0), (tw, 26), (14, 17, 24), -1)
+        cv2.putText(tile, label, (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (130, 235, 255), 1, cv2.LINE_AA)
+        cv2.rectangle(tile, (0, 0), (tw - 1, th - 1), (75, 85, 105), 1)
+        panels.append(tile)
+
+    cv2.imwrite(str(out_path), np.hstack(panels), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    return mad
